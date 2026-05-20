@@ -1,0 +1,60 @@
+name: Flutter CI/CD Pipeline
+
+on:
+  push:
+    branches:
+      - main
+    paths:
+      - 'mobile/**'
+  tagpr:
+    tags:
+      - 'v*.*.*'
+
+jobs:
+  analyze_and_release:
+    runs-on: macos-latest
+    
+    steps:
+      - name: Checkout Source Code
+        uses: actions/checkout@v4
+
+      - name: Set up Java Development Kit
+        uses: actions/setup-java@v4
+        with:
+          distribution: 'zulu'
+          java-version: '17'
+
+      - name: Set up Flutter SDK
+        uses: subosito/flutter-action@v2
+        with:
+          flutter-version: '3.19.x'
+          channel: 'stable'
+          cache: true
+
+      - name: Install Dependencies
+        working-directory: ./mobile
+        run: flutter pub get
+
+      - name: Code Quality Analysis
+        working-directory: ./mobile
+        run: flutter analyze
+
+      - name: Run Unit Tests
+        working-directory: ./mobile
+        run: flutter test
+
+      # Trigger releases only when pushing specific version tags
+      - name: Run Fastlane Deployment Lanes
+        if: startsWith(github.ref, 'refs/tags/v')
+        working-directory: ./mobile
+        run: |
+          bundle install
+          bundle exec fastlane android_internal
+          bundle exec fastlane ios_testflight
+        env:
+          GOOGLE_PLAY_JSON_KEY: ${{ secrets.GOOGLE_PLAY_JSON_KEY }}
+          APP_STORE_CONNECT_API_KEY: ${{ secrets.APP_STORE_CONNECT_API_KEY }}
+          ANDROID_KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}

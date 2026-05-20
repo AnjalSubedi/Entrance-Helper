@@ -1,0 +1,49 @@
+default_platform(:android)
+
+platform :android do
+  desc "Submit a new Internal Track Build to Google Play Console"
+  lane :android_internal do
+    # Decrypt keystore
+    sh("echo $ANDROID_KEYSTORE_BASE64 | base64 --decode > app/key.jks")
+    
+    gradle(
+      task: "bundle",
+      build_type: "Release",
+      properties: {
+        "android.injected.signing.store.file" => "key.jks",
+        "android.injected.signing.store.password" => ENV["KEYSTORE_PASSWORD"],
+        "android.injected.signing.key.alias" => ENV["KEY_ALIAS"],
+        "android.injected.signing.key.password" => ENV["KEY_PASSWORD"]
+      }
+    )
+
+    supply(
+      track: "internal",
+      aab: "build/app/outputs/bundle/release/app-release.aab",
+      json_key_data: ENV["GOOGLE_PLAY_JSON_KEY"]
+    )
+  end
+end
+
+platform :ios do
+  desc "Submit a new Build to Apple TestFlight"
+  lane :ios_testflight do
+    setup_ci
+
+    # Manage match provisioning profiles
+    app_store_connect_api_key(
+      key_id: ENV["APP_STORE_CONNECT_KEY_ID"],
+      issuer_id: ENV["APP_STORE_CONNECT_ISSUER_ID"],
+      key_content: ENV["APP_STORE_CONNECT_API_KEY"]
+    )
+
+    build_ios_app(
+      scheme: "Runner",
+      export_method: "app-store"
+    )
+
+    pilot(
+      skip_waiting_for_build_processing: true
+    )
+  end
+end
